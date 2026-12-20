@@ -1,2 +1,3 @@
-# Package marker.
-# FastAPI app factory, deps, routes, schemas, middleware, and synchronous widget renderer.
+from chatbot.adapters.inbound.http.app import create_app
+
+__all__ = ["create_app"]
