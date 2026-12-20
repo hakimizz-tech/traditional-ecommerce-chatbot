@@ -5,9 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from chatbot.adapters.inbound.http.error_handlers import register_error_handlers
-from chatbot.adapters.inbound.http.middleware.request_id import RequestIdMiddleware
-from chatbot.adapters.inbound.http.routes import chat, consent, health, privacy, webhooks
+from chatbot.adapters.inbound.http.app import create_app as create_http_app
 from chatbot.entrypoints.container import Container, build_container
 
 
@@ -40,19 +38,11 @@ def create_app(container: Container | None = None) -> FastAPI:
             if owns_container and callable(aclose):
                 await aclose()
 
-    application = FastAPI(
-        title="Ecommerce Navigation Chatbot",
-        version=resolved.settings.active_flow_version,
+    application = create_http_app(
+        settings=resolved.settings,
         lifespan=lifespan,
     )
     _bind_state(application, resolved)
-    application.add_middleware(RequestIdMiddleware)
-    register_error_handlers(application)
-    application.include_router(health.router)
-    application.include_router(chat.router, prefix="/v1")
-    application.include_router(webhooks.router)
-    application.include_router(consent.router, prefix="/v1")
-    application.include_router(privacy.router, prefix="/v1")
     return application
 
 

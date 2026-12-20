@@ -74,7 +74,7 @@ def _validate_content_length(content_length: str) -> None:
         )
     if declared > MAX_WEBHOOK_BODY_BYTES:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=413,
             detail="Webhook body exceeds allowed size",
         )
 
@@ -88,7 +88,7 @@ async def _read_bounded_body(request: Request, max_bytes: int) -> bytes:
         total += len(chunk)
         if total > max_bytes:
             raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status_code=413,
                 detail="Webhook body exceeds allowed size",
             )
         chunks.append(chunk)
