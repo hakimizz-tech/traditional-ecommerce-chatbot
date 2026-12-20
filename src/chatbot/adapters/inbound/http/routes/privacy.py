@@ -1,24 +1,63 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+import hashlib
 
-from chatbot.adapters.inbound.http.deps import get_consent_service, require_user_id
+from fastapi import APIRouter, Depends, Request, Response, status
+
+from chatbot.adapters.inbound.http.deps import (
+    get_consent_service,
+    get_rate_limiter,
+    get_settings,
+    require_user_id,
+)
+from chatbot.adapters.inbound.http.middleware.rate_limit import (
+    RateLimitSettings,
+    enforce_rate_limit,
+)
 from chatbot.adapters.inbound.http.schemas.consent import (
     ConsentRecordResponse,
     PrivacyDeleteResponse,
     PrivacyExportResponse,
 )
+from chatbot.application.ports.rate_limiter import RateLimiter
 from chatbot.application.services.consent_service import ConsentService
+from chatbot.observability.logging import get_logger
 
 router = APIRouter(prefix="/privacy", tags=["privacy"])
+
+_logger = get_logger("chatbot.http.privacy")
+
+
+def _user_ref(user_id: str) -> str:
+    return hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+
+
+def _set_private_headers(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
 
 
 @router.get("/export", response_model=PrivacyExportResponse, status_code=status.HTTP_200_OK)
 async def export_user_data(
+    request: Request,
+    response: Response,
     user_id: str = Depends(require_user_id),
     consent_service: ConsentService = Depends(get_consent_service),
+    rate_limiter: RateLimiter | None = Depends(get_rate_limiter),
+    settings: RateLimitSettings = Depends(get_settings),
 ) -> PrivacyExportResponse:
+    await enforce_rate_limit(
+        request=request,
+        rate_limiter=rate_limiter,
+        settings=settings,
+        session_id=f"user:{user_id}",
+    )
     records = await consent_service.list_for_user(user_id=user_id)
+    _logger.info(
+        "privacy.export_requested",
+        extra={"fields": {"user_ref": _user_ref(user_id), "consent_count": len(records)}},
+    )
+    _set_private_headers(response)
     return PrivacyExportResponse(
         user_id=user_id,
         consents=[
@@ -36,11 +75,34 @@ async def export_user_data(
 
 @router.delete("/data", response_model=PrivacyDeleteResponse, status_code=status.HTTP_200_OK)
 async def delete_user_data(
+    request: Request,
+    response: Response,
     user_id: str = Depends(require_user_id),
     consent_service: ConsentService = Depends(get_consent_service),
+    rate_limiter: RateLimiter | None = Depends(get_rate_limiter),
+    settings: RateLimitSettings = Depends(get_settings),
 ) -> PrivacyDeleteResponse:
+    await enforce_rate_limit(
+        request=request,
+        rate_limiter=rate_limiter,
+        settings=settings,
+        session_id=f"user:{user_id}",
+    )
     counts = await consent_service.delete_user_data(user_id=user_id)
+    consents_deleted = max(0, int(counts.get("consents_deleted", 0)))
+    restocks_deleted = max(0, int(counts.get("restocks_deleted", 0)))
+    _logger.info(
+        "privacy.data_deleted",
+        extra={
+            "fields": {
+                "user_ref": _user_ref(user_id),
+                "consents_deleted": consents_deleted,
+                "restocks_deleted": restocks_deleted,
+            }
+        },
+    )
+    _set_private_headers(response)
     return PrivacyDeleteResponse(
-        consents_deleted=counts.get("consents_deleted", 0),
-        restocks_deleted=counts.get("restocks_deleted", 0),
+        consents_deleted=consents_deleted,
+        restocks_deleted=restocks_deleted,
     )
