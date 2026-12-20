@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -17,6 +19,8 @@ from chatbot.observability.logging import get_logger
 from chatbot.observability.tracing import get_correlation_id
 
 _logger = get_logger("chatbot.http.errors")
+_SAFE_REQUEST_ID_RE = re.compile(r"\A[A-Za-z0-9._\-]{1,128}\Z")
+_STRIPPED_HEADERS = frozenset({"content-length", "content-type"})
 
 _STATUS_ERROR_CODES: dict[int, str] = {
     status.HTTP_400_BAD_REQUEST: "bad_request",
@@ -24,9 +28,9 @@ _STATUS_ERROR_CODES: dict[int, str] = {
     status.HTTP_403_FORBIDDEN: "not_authorised",
     status.HTTP_404_NOT_FOUND: "not_found",
     status.HTTP_405_METHOD_NOT_ALLOWED: "method_not_allowed",
-    status.HTTP_413_REQUEST_ENTITY_TOO_LARGE: "payload_too_large",
+    413: "payload_too_large",
     status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: "unsupported_media_type",
-    status.HTTP_422_UNPROCESSABLE_ENTITY: "validation_error",
+    422: "validation_error",
     status.HTTP_423_LOCKED: "otp_locked",
     status.HTTP_429_TOO_MANY_REQUESTS: "rate_limited",
     status.HTTP_500_INTERNAL_SERVER_ERROR: "internal_error",
@@ -36,9 +40,10 @@ _STATUS_ERROR_CODES: dict[int, str] = {
 
 def _request_id(request: Request) -> str:
     state_id = getattr(request.state, "request_id", "")
-    if isinstance(state_id, str) and state_id:
-        return state_id
-    return get_correlation_id()
+    candidate = state_id if isinstance(state_id, str) and state_id else get_correlation_id()
+    if isinstance(candidate, str) and _SAFE_REQUEST_ID_RE.fullmatch(candidate):
+        return candidate
+    return ""
 
 
 def _error_response(
@@ -70,11 +75,17 @@ async def _handle_validation_error(request: Request, exc: Exception) -> JSONResp
             fields.append({"loc": loc, "type": str(err.get("type", ""))})
     _logger.info(
         "http.validation_error",
-        extra={"fields": {"path": request.url.path, "errors": fields}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "path": request.url.path,
+                "errors": fields,
+            }
+        },
     )
     return _error_response(
         request=request,
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=422,
         error_code="validation_error",
         message="Request validation failed.",
     )
@@ -89,14 +100,28 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
         status_code,
         "internal_error" if status_code >= 500 else "http_error",
     )
-    headers = dict(exc.headers) if exc.headers else None
+    headers = (
+        {k: v for k, v in exc.headers.items() if k.lower() not in _STRIPPED_HEADERS}
+        if exc.headers
+        else None
+    )
     if status_code >= 500 and status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
         _logger.error(
             "http.server_error",
-            extra={"fields": {"status_code": status_code, "path": request.url.path}},
+            extra={
+                "fields": {
+                    "request_id": _request_id(request),
+                    "status_code": status_code,
+                    "path": request.url.path,
+                }
+            },
         )
         message = "An unexpected error occurred."
-    elif isinstance(exc.detail, str) and exc.detail.strip():
+    elif (
+        isinstance(exc.detail, str)
+        and exc.detail.strip()
+        and (status_code < 500 or "://" not in exc.detail)
+    ):
         message = exc.detail
     else:
         message = "Request could not be processed."
@@ -113,7 +138,13 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
 async def _handle_rate_limited(request: Request, exc: Exception) -> JSONResponse:
     _logger.info(
         "http.domain_error",
-        extra={"fields": {"error_type": type(exc).__name__, "path": request.url.path}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "error_type": type(exc).__name__,
+                "path": request.url.path,
+            }
+        },
     )
     return _error_response(
         request=request,
@@ -127,7 +158,13 @@ async def _handle_rate_limited(request: Request, exc: Exception) -> JSONResponse
 async def _handle_otp_locked(request: Request, exc: Exception) -> JSONResponse:
     _logger.warning(
         "http.domain_error",
-        extra={"fields": {"error_type": type(exc).__name__, "path": request.url.path}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "error_type": type(exc).__name__,
+                "path": request.url.path,
+            }
+        },
     )
     return _error_response(
         request=request,
@@ -140,7 +177,13 @@ async def _handle_otp_locked(request: Request, exc: Exception) -> JSONResponse:
 async def _handle_not_authorised(request: Request, exc: Exception) -> JSONResponse:
     _logger.info(
         "http.domain_error",
-        extra={"fields": {"error_type": type(exc).__name__, "path": request.url.path}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "error_type": type(exc).__name__,
+                "path": request.url.path,
+            }
+        },
     )
     return _error_response(
         request=request,
@@ -153,7 +196,13 @@ async def _handle_not_authorised(request: Request, exc: Exception) -> JSONRespon
 async def _handle_integration_unavailable(request: Request, exc: Exception) -> JSONResponse:
     _logger.error(
         "http.domain_error",
-        extra={"fields": {"error_type": type(exc).__name__, "path": request.url.path}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "error_type": type(exc).__name__,
+                "path": request.url.path,
+            }
+        },
     )
     return _error_response(
         request=request,
@@ -166,7 +215,13 @@ async def _handle_integration_unavailable(request: Request, exc: Exception) -> J
 async def _handle_chatbot_error(request: Request, exc: Exception) -> JSONResponse:
     _logger.error(
         "http.domain_error",
-        extra={"fields": {"error_type": type(exc).__name__, "path": request.url.path}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "error_type": type(exc).__name__,
+                "path": request.url.path,
+            }
+        },
     )
     return _error_response(
         request=request,
@@ -179,7 +234,13 @@ async def _handle_chatbot_error(request: Request, exc: Exception) -> JSONRespons
 async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     _logger.error(
         "http.unhandled_error",
-        extra={"fields": {"error_type": type(exc).__name__, "path": request.url.path}},
+        extra={
+            "fields": {
+                "request_id": _request_id(request),
+                "error_type": type(exc).__name__,
+                "path": request.url.path,
+            }
+        },
     )
     return _error_response(
         request=request,

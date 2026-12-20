@@ -71,10 +71,11 @@ def get_event_publisher(request: Request) -> EventPublisher | None:
 async def require_user_id(
     user_id: str | None = Depends(optional_user_id),
 ) -> str:
-    if not user_id:
+    cleaned = user_id.strip() if isinstance(user_id, str) else ""
+    if not cleaned:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
             headers=_WWW_AUTHENTICATE_HEADERS,
         )
-    return user_id
+    return cleaned

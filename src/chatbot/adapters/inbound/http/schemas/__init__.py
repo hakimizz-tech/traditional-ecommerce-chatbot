@@ -9,7 +9,7 @@ from chatbot.adapters.inbound.http.schemas.common import (
     HealthResponse,
     ReadyResponse,
 )
-from chatbot.adapters.inbound.http.schemas.consent import (
+from chatbot.adapters.inbound.http.schemas.privacy import (
     ConsentRecordResponse,
     ConsentRequest,
     ConsentResponse,
