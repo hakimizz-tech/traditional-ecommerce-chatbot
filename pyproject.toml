@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.scripts]
-chatbot = "chatbot.adapters.inbound.cli.main:app"
+chatbot = "chatbot.entrypoints.cli:main"
 
 [dependency-groups]
 dev = [
