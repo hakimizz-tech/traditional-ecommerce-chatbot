@@ -1,0 +1,22 @@
+aws_region          = "af-south-1"
+name_prefix         = "chatbot-prod"
+app_env             = "production"
+vpc_id              = "vpc-00000000000000000"
+public_subnet_ids   = ["subnet-00000000000000001", "subnet-00000000000000002"]
+private_subnet_ids  = ["subnet-00000000000000003", "subnet-00000000000000004"]
+image_uri           = "000000000000.dkr.ecr.af-south-1.amazonaws.com/ecommerce-chatbot:git-sha"
+active_flow_version = "2026.12.1"
+alb_certificate_arn = "arn:aws:acm:af-south-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
+catalog_api_url     = "https://catalog.production.internal"
+inventory_api_url   = "https://inventory.production.internal"
+oms_api_url         = "https://oms.production.internal"
+courier_api_url     = "https://courier.production.internal"
+sms_gateway_url     = "https://sms.production.internal"
+ticketing_api_url   = "https://ticketing.production.internal"
+jwks_url            = "https://auth.production.internal/.well-known/jwks.json"
+
+secrets = {
+  DATABASE_URL                = "arn:aws:secretsmanager:af-south-1:000000000000:secret:chatbot-prod/database-url"
+  WEBHOOK_HMAC_SECRET_CURRENT = "arn:aws:secretsmanager:af-south-1:000000000000:secret:chatbot-prod/webhook-hmac-current"
+  OTP_HMAC_SECRET             = "arn:aws:secretsmanager:af-south-1:000000000000:secret:chatbot-prod/otp-hmac"
+}

@@ -1,0 +1,101 @@
+{
+  "family": "chatbot-${ENV}-web",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/chatbot-${ENV}-ecs-exec-role",
+  "taskRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/chatbot-${ENV}-ecs-task-role",
+  "containerDefinitions": [
+    {
+      "name": "web",
+      "image": "${IMAGE_URI}",
+      "essential": true,
+      "command": [
+        "uvicorn",
+        "chatbot.entrypoints.web:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--timeout-graceful-shutdown",
+        "25"
+      ],
+      "stopTimeout": 30,
+      "portMappings": [
+        {
+          "containerPort": 8000,
+          "hostPort": 8000,
+          "protocol": "tcp"
+        }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)\""
+        ],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 15
+      },
+      "environment": [
+        { "name": "APP_ENV", "value": "${APP_ENV}" },
+        { "name": "LOG_LEVEL", "value": "INFO" },
+        { "name": "PORT", "value": "8000" },
+        { "name": "ACTIVE_FLOW_VERSION", "value": "${ACTIVE_FLOW_VERSION}" },
+        { "name": "FLOWS_DIR", "value": "/app/flows" },
+        { "name": "VALKEY_SESSION_URL", "value": "${VALKEY_SESSION_URL}" },
+        { "name": "VALKEY_CACHE_URL", "value": "${VALKEY_CACHE_URL}" },
+        { "name": "VALKEY_MAX_CONNECTIONS", "value": "50" },
+        { "name": "DB_POOL_SIZE", "value": "10" },
+        { "name": "DB_MAX_OVERFLOW", "value": "10" },
+        { "name": "COURIER_QUEUE_URL", "value": "${COURIER_QUEUE_URL}" },
+        { "name": "COURIER_DLQ_URL", "value": "${COURIER_DLQ_URL}" },
+        { "name": "EVENTS_QUEUE_URL", "value": "${EVENTS_QUEUE_URL}" },
+        { "name": "EVENTS_DLQ_URL", "value": "${EVENTS_DLQ_URL}" },
+        { "name": "CATALOG_API_URL", "value": "${CATALOG_API_URL}" },
+        { "name": "INVENTORY_API_URL", "value": "${INVENTORY_API_URL}" },
+        { "name": "OMS_API_URL", "value": "${OMS_API_URL}" },
+        { "name": "COURIER_API_URL", "value": "${COURIER_API_URL}" },
+        { "name": "SMS_GATEWAY_URL", "value": "${SMS_GATEWAY_URL}" },
+        { "name": "TICKETING_API_URL", "value": "${TICKETING_API_URL}" },
+        { "name": "JWKS_URL", "value": "${JWKS_URL}" },
+        { "name": "REQUEST_DEADLINE_MS", "value": "1200" },
+        { "name": "INTEGRATION_TIMEOUT_MS", "value": "450" },
+        { "name": "INTEGRATION_BACKOFF_MS", "value": "50" },
+        { "name": "INTEGRATION_RETRY_TIMEOUT_MS", "value": "500" },
+        { "name": "CIRCUIT_BREAKER_FAILURE_THRESHOLD", "value": "5" },
+        { "name": "CIRCUIT_BREAKER_RESET_SECONDS", "value": "30" },
+        { "name": "SESSION_TTL_SECONDS", "value": "1800" },
+        { "name": "ACTION_TOKEN_TTL_SECONDS", "value": "1800" },
+        { "name": "GUEST_AUTH_SCOPE_TTL_SECONDS", "value": "900" },
+        { "name": "IDEMPOTENCY_TTL_SECONDS", "value": "120" },
+        { "name": "CATALOG_CACHE_TTL_SECONDS", "value": "3600" },
+        { "name": "STOCK_CACHE_TTL_SECONDS", "value": "45" },
+        { "name": "TRACKING_CACHE_TTL_SECONDS", "value": "180" },
+        { "name": "WEBHOOK_MAX_AGE_SECONDS", "value": "300" },
+        { "name": "OTP_MAX_ATTEMPTS", "value": "3" },
+        { "name": "OTP_TTL_SECONDS", "value": "900" },
+        { "name": "OTP_RATE_LIMIT_PER_PHONE_HOUR", "value": "5" },
+        { "name": "OTP_RATE_LIMIT_PER_IP_HOUR", "value": "20" },
+        { "name": "SMS_DAILY_CAP", "value": "1000" },
+        { "name": "CATALOG_MAX_PAGE_SIZE", "value": "20" },
+        { "name": "RATE_LIMIT_PER_SESSION_PER_MIN", "value": "60" }
+      ],
+      "secrets": [
+        { "name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/database-url" },
+        { "name": "WEBHOOK_HMAC_SECRET_CURRENT", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/webhook-hmac-current" },
+        { "name": "OTP_HMAC_SECRET", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/otp-hmac" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/chatbot-${ENV}-web",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "web"
+        }
+      }
+    }
+  ]
+}

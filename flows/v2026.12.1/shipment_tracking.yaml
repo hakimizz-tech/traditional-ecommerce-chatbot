@@ -1,0 +1,1 @@
+# Shipment tracking flow: logged-in top 3 active orders; guest Order ID + phone card with OTP scoped to that single order; normalised statuses with unknown-code fallback; courier link, address change, report problem.

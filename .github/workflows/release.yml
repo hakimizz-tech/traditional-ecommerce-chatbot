@@ -1,0 +1,4 @@
+# Release pipeline (Factor V: build once, run anywhere).
+# - Build the Docker image ONCE and tag it with git SHA (and semver on tags).
+# - Push to registry; never rebuild per environment.
+# - Run the migrate one-off ECS task BEFORE shifting traffic to new web/worker task definitions.

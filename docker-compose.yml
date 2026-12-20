@@ -1,0 +1,140 @@
+services:
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: chatbot
+      POSTGRES_PASSWORD: chatbot
+      POSTGRES_DB: chatbot
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  localstack:
+    image: localstack/localstack:latest
+    environment:
+      SERVICES: sqs
+      DEFAULT_REGION: af-south-1
+      AWS_DEFAULT_REGION: af-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4566/_localstack/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  mock-apis:
+    image: wiremock/wiremock:latest
+    command: ["--port", "8080", "--global-response-templating"]
+    ports:
+      - "9001:8080"
+      - "9002:8080"
+      - "9003:8080"
+      - "9004:8080"
+      - "9005:8080"
+      - "9006:8080"
+    volumes:
+      - wiremock_data:/home/wiremock
+    networks:
+      default:
+        aliases:
+          - catalog
+          - inventory
+          - oms
+          - courier
+          - sms
+          - ticketing
+
+  web:
+    profiles: ["app"]
+    build:
+      context: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8000"
+      VALKEY_SESSION_URL: redis://valkey:6379/0
+      VALKEY_CACHE_URL: redis://valkey:6379/1
+      DATABASE_URL: postgresql+asyncpg://chatbot:chatbot@postgres:5432/chatbot
+      COURIER_QUEUE_URL: http://localstack:4566/000000000000/courier-events
+      COURIER_DLQ_URL: http://localstack:4566/000000000000/courier-events-dlq
+      EVENTS_QUEUE_URL: http://localstack:4566/000000000000/chat-events
+      EVENTS_DLQ_URL: http://localstack:4566/000000000000/chat-events-dlq
+      CATALOG_API_URL: http://catalog:8080
+      INVENTORY_API_URL: http://inventory:8080
+      OMS_API_URL: http://oms:8080
+      COURIER_API_URL: http://courier:8080
+      SMS_GATEWAY_URL: http://sms:8080
+      TICKETING_API_URL: http://ticketing:8080
+    ports:
+      - "${PORT:-8000}:8000"
+    stop_grace_period: 30s
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      mock-apis:
+        condition: service_started
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+    command: ["python", "-m", "chatbot.entrypoints.worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      VALKEY_SESSION_URL: redis://valkey:6379/0
+      VALKEY_CACHE_URL: redis://valkey:6379/1
+      DATABASE_URL: postgresql+asyncpg://chatbot:chatbot@postgres:5432/chatbot
+      COURIER_QUEUE_URL: http://localstack:4566/000000000000/courier-events
+      COURIER_DLQ_URL: http://localstack:4566/000000000000/courier-events-dlq
+      EVENTS_QUEUE_URL: http://localstack:4566/000000000000/chat-events
+      EVENTS_DLQ_URL: http://localstack:4566/000000000000/chat-events-dlq
+      CATALOG_API_URL: http://catalog:8080
+      INVENTORY_API_URL: http://inventory:8080
+      OMS_API_URL: http://oms:8080
+      COURIER_API_URL: http://courier:8080
+      SMS_GATEWAY_URL: http://sms:8080
+      TICKETING_API_URL: http://ticketing:8080
+    stop_grace_period: 30s
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+      mock-apis:
+        condition: service_started
+
+volumes:
+  valkey_data:
+  postgres_data:
+  wiremock_data:

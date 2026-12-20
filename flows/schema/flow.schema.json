@@ -1,0 +1,3 @@
+{
+  "_comment": "JSON Schema for flow YAML files: flow_version, nodes, type (message, action, input, condition, handoff), buttons (label max 20 chars), next, on_success, on_error, on_missing."
+}

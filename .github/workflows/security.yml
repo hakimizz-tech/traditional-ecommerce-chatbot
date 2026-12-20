@@ -1,0 +1,4 @@
+# Security scans. Run on pull requests and on a nightly schedule.
+# - Dependency vulnerability audit (pip-audit or uv malware check).
+# - Secret scanning (detect-secrets or gitleaks).
+# - Container image scan on the built image.

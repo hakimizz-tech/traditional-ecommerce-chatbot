@@ -1,0 +1,1 @@
+-- Atomic version-check and session write Lua script.

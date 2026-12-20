@@ -1,0 +1,1 @@
+# ConsentRepository implementation.

@@ -1,0 +1,58 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --locked ruff check
+        language: system
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format check
+        entry: uv run --locked ruff format --check
+        language: system
+        types: [python]
+
+      - id: mypy
+        name: mypy strict
+        entry: uv run --locked mypy src
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: import-linter
+        name: import-linter architecture contracts
+        entry: uv run --locked lint-imports
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: detect-secrets
+        name: detect-secrets
+        entry: uv run --locked detect-secrets-hook
+        language: system
+
+      - id: flows-validate
+        name: validate conversation flows
+        entry: uv run --locked chatbot flows validate
+        language: system
+        files: ^flows/
+        pass_filenames: false
+
+      - id: check-yaml
+        name: check yaml syntax
+        entry: 'uv run --locked python -c "import pathlib, sys, yaml; [list(yaml.safe_load_all(p.read_bytes())) for p in map(pathlib.Path, sys.argv[1:])]"'
+        language: system
+        types: [yaml]
+
+      - id: check-json
+        name: check json syntax
+        entry: 'uv run --locked python -c "import json, pathlib, sys; [json.loads(p.read_bytes()) for p in map(pathlib.Path, sys.argv[1:])]"'
+        language: system
+        types: [json]
+
+      - id: check-toml
+        name: check toml syntax
+        entry: 'uv run --locked python -c "import pathlib, sys, tomllib; [tomllib.loads(p.read_bytes().decode()) for p in map(pathlib.Path, sys.argv[1:])]"'
+        language: system
+        types: [toml]

@@ -1,0 +1,150 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chatbot"]
+
+[project]
+name = "ecommerce-chatbot"
+version = "0.1.0"
+description = "Guided retail navigation chatbot with a deterministic button-driven flow engine"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "sqlalchemy[asyncio]>=2.0",
+  "asyncpg>=0.29",
+  "alembic>=1.13",
+  "valkey[libvalkey]>=6.0",
+  "httpx>=0.27",
+  "structlog>=24.1",
+  "typer>=0.12",
+  "pyyaml>=6.0",
+  "jsonschema>=4.22",
+  "boto3>=1.34",
+  "PyJWT[crypto]>=2.9",
+]
+
+[project.scripts]
+chatbot = "chatbot.adapters.inbound.cli.main:app"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.2",
+  "pytest-asyncio>=0.23",
+  "hypothesis>=6.100",
+  "testcontainers>=4.7",
+  "respx>=0.21",
+  "locust>=2.29",
+  "ruff>=0.5",
+  "mypy>=1.11",
+  "import-linter>=2.14",
+  "pip-audit>=2.7",
+  "detect-secrets>=1.5",
+  "types-PyYAML",
+  "types-jsonschema",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+packages = ["chatbot"]
+warn_unreachable = true
+show_error_codes = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "--strict-markers --strict-config"
+markers = [
+  "unit: fast pure unit tests without I/O",
+  "integration: tests against real Valkey and Postgres containers",
+  "contract: adapter contract tests against recorded vendor payloads",
+  "api: FastAPI end-to-end HTTP tests",
+  "security: authorization, replay, HMAC, and brute-force tests",
+  "flows: flow YAML schema, reachability, and playthrough checks",
+  "resilience: timeout and fault-injection tests",
+]
+
+[tool.importlinter]
+root_package = "chatbot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Hexagonal layering"
+type = "layers"
+layers = [
+  "chatbot.entrypoints",
+  "chatbot.adapters",
+  "chatbot.application",
+  "chatbot.resilience | chatbot.security | chatbot.i18n",
+  "chatbot.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain is stdlib-only"
+type = "forbidden"
+source_modules = ["chatbot.domain"]
+forbidden_modules = [
+  "chatbot.config",
+  "chatbot.observability",
+  "pydantic",
+  "pydantic_settings",
+  "fastapi",
+  "sqlalchemy",
+  "asyncpg",
+  "httpx",
+  "valkey",
+  "redis",
+  "boto3",
+  "structlog",
+  "yaml",
+  "typer",
+]
+broken_contract_guidance = "Keep chatbot.domain pure stdlib (frozen dataclasses and enums). Move I/O or schema libraries to adapters."
+
+[[tool.importlinter.contracts]]
+name = "Application is framework- and settings-free"
+type = "forbidden"
+source_modules = ["chatbot.application"]
+forbidden_modules = [
+  "chatbot.config",
+  "chatbot.observability",
+  "fastapi",
+  "sqlalchemy",
+  "asyncpg",
+  "httpx",
+  "valkey",
+  "redis",
+  "boto3",
+  "typer",
+]
+broken_contract_guidance = "Depend on typing.Protocol ports in chatbot.application.ports; wire concrete clients and settings in chatbot.entrypoints.container."
+
+[[tool.importlinter.contracts]]
+name = "Inbound adapters do not import outbound adapters"
+type = "forbidden"
+source_modules = ["chatbot.adapters.inbound"]
+forbidden_modules = ["chatbot.adapters.outbound"]
+broken_contract_guidance = "Keep inbound adapters decoupled from outbound adapters; route calls through application services and ports."

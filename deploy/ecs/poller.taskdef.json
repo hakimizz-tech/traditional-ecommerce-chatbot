@@ -1,0 +1,48 @@
+{
+  "family": "chatbot-${ENV}-poller",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/chatbot-${ENV}-ecs-exec-role",
+  "taskRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/chatbot-${ENV}-ecs-task-role",
+  "containerDefinitions": [
+    {
+      "name": "poller",
+      "image": "${IMAGE_URI}",
+      "essential": true,
+      "command": ["python", "-m", "chatbot.entrypoints.poller"],
+      "stopTimeout": 30,
+      "environment": [
+        { "name": "APP_ENV", "value": "${APP_ENV}" },
+        { "name": "LOG_LEVEL", "value": "INFO" },
+        { "name": "ACTIVE_FLOW_VERSION", "value": "${ACTIVE_FLOW_VERSION}" },
+        { "name": "FLOWS_DIR", "value": "/app/flows" },
+        { "name": "VALKEY_SESSION_URL", "value": "${VALKEY_SESSION_URL}" },
+        { "name": "VALKEY_CACHE_URL", "value": "${VALKEY_CACHE_URL}" },
+        { "name": "COURIER_QUEUE_URL", "value": "${COURIER_QUEUE_URL}" },
+        { "name": "EVENTS_QUEUE_URL", "value": "${EVENTS_QUEUE_URL}" },
+        { "name": "OMS_API_URL", "value": "${OMS_API_URL}" },
+        { "name": "COURIER_API_URL", "value": "${COURIER_API_URL}" },
+        { "name": "SMS_GATEWAY_URL", "value": "${SMS_GATEWAY_URL}" },
+        { "name": "INTEGRATION_TIMEOUT_MS", "value": "450" },
+        { "name": "INTEGRATION_BACKOFF_MS", "value": "50" },
+        { "name": "INTEGRATION_RETRY_TIMEOUT_MS", "value": "500" },
+        { "name": "TRACKING_CACHE_TTL_SECONDS", "value": "180" }
+      ],
+      "secrets": [
+        { "name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/database-url" },
+        { "name": "WEBHOOK_HMAC_SECRET_CURRENT", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/webhook-hmac-current" },
+        { "name": "OTP_HMAC_SECRET", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/otp-hmac" }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/chatbot-${ENV}-poller",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "poller"
+        }
+      }
+    }
+  ]
+}
