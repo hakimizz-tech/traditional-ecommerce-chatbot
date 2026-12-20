@@ -3,8 +3,8 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit
 
-import redis.asyncio as redis_async
-from redis.exceptions import RedisError
+import valkey.asyncio as valkey_async
+from valkey.exceptions import ValkeyError
 
 _ALLOWED_SCHEMES = frozenset({"valkey", "valkeys", "redis", "rediss", "unix"})
 
@@ -32,9 +32,9 @@ def create_valkey_client(
     socket_connect_timeout_seconds: float = 0.5,
     health_check_interval: int = 30,
     decode_responses: bool = True,
-) -> redis_async.Redis:
+) -> valkey_async.Valkey:
     normalized = normalize_valkey_url(url)
-    return redis_async.from_url(
+    return valkey_async.from_url(
         normalized,
         max_connections=max(1, max_connections),
         socket_timeout=max(0.05, socket_timeout_seconds),
@@ -47,7 +47,7 @@ def create_valkey_client(
 async def ping_valkey(client: Any) -> bool:
     try:
         return bool(await client.ping())
-    except (RedisError, OSError, TimeoutError):
+    except (ValkeyError, OSError, TimeoutError):
         return False
 
 

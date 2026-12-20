@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -62,11 +63,16 @@ class SqsEventPublisher:
         resolved_endpoint = _derive_endpoint_url(queue_url, self._explicit_endpoint_url)
         client = self._clients.get(resolved_endpoint)
         if client is None:
-            client = boto3.client(
-                "sqs",
-                region_name=self._region_name,
-                endpoint_url=resolved_endpoint,
-            )
+            client_kwargs: dict[str, Any] = {
+                "region_name": self._region_name,
+                "endpoint_url": resolved_endpoint,
+            }
+            if resolved_endpoint is not None:
+                client_kwargs["aws_access_key_id"] = os.getenv("AWS_ACCESS_KEY_ID") or "test"
+                client_kwargs["aws_secret_access_key"] = (
+                    os.getenv("AWS_SECRET_ACCESS_KEY") or "test"
+                )
+            client = boto3.client("sqs", **client_kwargs)
             self._clients[resolved_endpoint] = client
         return client
 
