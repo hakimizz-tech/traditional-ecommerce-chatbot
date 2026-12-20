@@ -9,7 +9,8 @@ from chatbot.application.ports.event_publisher import EventPublisher
 from chatbot.application.ports.rate_limiter import RateLimiter
 from chatbot.application.services.chat_service import ChatService
 from chatbot.application.services.consent_service import ConsentService
-from chatbot.config.settings import Settings, load_settings
+
+_WWW_AUTHENTICATE_HEADERS = {"WWW-Authenticate": "Bearer"}
 
 
 def _resolve_from_state(request: Request, name: str) -> Any:
@@ -22,11 +23,14 @@ def _resolve_from_state(request: Request, name: str) -> Any:
     return None
 
 
-def get_settings(request: Request) -> Settings:
+def get_settings(request: Request) -> Any:
     resolved = _resolve_from_state(request, "settings")
-    if isinstance(resolved, Settings):
-        return resolved
-    return load_settings()
+    if resolved is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Application settings are not configured",
+        )
+    return resolved
 
 
 def get_chat_service(request: Request) -> ChatService:
@@ -56,7 +60,7 @@ def get_rate_limiter(request: Request) -> RateLimiter | None:
 
 def get_event_publisher(request: Request) -> EventPublisher | None:
     publisher = _resolve_from_state(request, "event_publisher")
-    if publisher is None and get_settings(request).is_production:
+    if publisher is None and bool(getattr(get_settings(request), "is_production", False)):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Event publisher is not configured",
@@ -71,5 +75,6 @@ async def require_user_id(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
+            headers=_WWW_AUTHENTICATE_HEADERS,
         )
     return user_id

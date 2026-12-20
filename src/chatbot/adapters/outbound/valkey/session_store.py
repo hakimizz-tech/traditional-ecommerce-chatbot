@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +21,15 @@ else
 end
 redis.call('HSET', KEYS[1], 'data', ARGV[2], 'version', ARGV[3])
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[4]))
+return 1
+"""
+
+_INDEX_EXPIRE_LUA = """
+local ttl = tonumber(ARGV[1])
+local current_ttl = redis.call('TTL', KEYS[1])
+if current_ttl < ttl then
+    redis.call('EXPIRE', KEYS[1], ttl)
+end
 return 1
 """
 
@@ -121,15 +130,27 @@ def _deserialize_session(raw: str) -> Session | None:
 
 
 class ValkeySessionStore:
-    def __init__(self, client: Any, key_prefix: str = "session:") -> None:
+    def __init__(
+        self,
+        client: Any,
+        key_prefix: str = "session:",
+        user_index_prefix: str = "user_sessions:",
+    ) -> None:
         self._client = client
         self._key_prefix = key_prefix
+        self._user_index_prefix = user_index_prefix
 
     def _key(self, session_id: str) -> str:
         cleaned = session_id.strip()
         if not cleaned:
             raise ValueError("session_id must not be empty")
         return f"{self._key_prefix}{cleaned}"
+
+    def _user_index_key(self, user_id: str) -> str:
+        cleaned = user_id.strip()
+        if not cleaned:
+            raise ValueError("user_id must not be empty")
+        return f"{self._user_index_prefix}{cleaned}"
 
     async def get(self, session_id: str) -> Session | None:
         raw = await self._client.hget(self._key(session_id), "data")
@@ -144,6 +165,7 @@ class ValkeySessionStore:
         expected_version: int,
         ttl_seconds: int,
     ) -> bool:
+        ttl = max(1, ttl_seconds)
         key = self._key(session.session_id)
         payload = _serialize_session(session)
         result = await self._client.eval(
@@ -153,9 +175,34 @@ class ValkeySessionStore:
             str(expected_version),
             payload,
             str(session.version),
-            str(max(1, ttl_seconds)),
+            str(ttl),
         )
-        return bool(int(result))
+        saved = bool(int(result))
+        if saved and session.user_id and session.user_id.strip():
+            index_key = self._user_index_key(session.user_id)
+            await self._client.sadd(index_key, session.session_id.strip())
+            await self._client.eval(_INDEX_EXPIRE_LUA, 1, index_key, str(ttl))
+        return saved
 
     async def delete(self, session_id: str) -> None:
-        await self._client.delete(self._key(session_id))
+        key = self._key(session_id)
+        existing = await self.get(session_id)
+        await self._client.delete(key)
+        if existing is not None and existing.user_id and existing.user_id.strip():
+            await self._client.srem(
+                self._user_index_key(existing.user_id),
+                session_id.strip(),
+            )
+
+    async def list_for_user(self, user_id: str) -> Sequence[str]:
+        members = await self._client.smembers(self._user_index_key(user_id))
+        return sorted(
+            {
+                cleaned
+                for member in (members or ())
+                if (decoded := _decode_str(member)) and (cleaned := decoded.strip())
+            }
+        )
+
+    async def remove_user_index(self, user_id: str) -> None:
+        await self._client.delete(self._user_index_key(user_id))

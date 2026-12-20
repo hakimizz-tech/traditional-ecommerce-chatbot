@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 
 from chatbot.adapters.inbound.http.deps import (
     get_consent_service,
@@ -26,6 +27,7 @@ from chatbot.observability.logging import get_logger
 router = APIRouter(prefix="/privacy", tags=["privacy"])
 
 _logger = get_logger("chatbot.http.privacy")
+_SINGLE_LINE_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _user_ref(user_id: str) -> str:
@@ -35,6 +37,23 @@ def _user_ref(user_id: str) -> str:
 def _set_private_headers(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["Pragma"] = "no-cache"
+
+
+def _clean_session_header(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    if _SINGLE_LINE_CTRL_RE.search(raw):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid X-Session-Id header",
+        )
+    cleaned = raw.strip()
+    if len(cleaned) > 128:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid X-Session-Id header",
+        )
+    return cleaned or None
 
 
 @router.get("/export", response_model=PrivacyExportResponse, status_code=status.HTTP_200_OK)
@@ -77,20 +96,27 @@ async def export_user_data(
 async def delete_user_data(
     request: Request,
     response: Response,
+    x_session_id: str | None = Header(default=None, alias="X-Session-Id"),
     user_id: str = Depends(require_user_id),
     consent_service: ConsentService = Depends(get_consent_service),
     rate_limiter: RateLimiter | None = Depends(get_rate_limiter),
     settings: RateLimitSettings = Depends(get_settings),
 ) -> PrivacyDeleteResponse:
+    session_id = _clean_session_header(x_session_id)
     await enforce_rate_limit(
         request=request,
         rate_limiter=rate_limiter,
         settings=settings,
         session_id=f"user:{user_id}",
     )
-    counts = await consent_service.delete_user_data(user_id=user_id)
+    if session_id is not None:
+        counts = await consent_service.delete_user_data(user_id=user_id, session_id=session_id)
+    else:
+        counts = await consent_service.delete_user_data(user_id=user_id)
+
     consents_deleted = max(0, int(counts.get("consents_deleted", 0)))
     restocks_deleted = max(0, int(counts.get("restocks_deleted", 0)))
+    sessions_deleted = max(0, int(counts.get("sessions_deleted", 0)))
     _logger.info(
         "privacy.data_deleted",
         extra={
@@ -98,6 +124,7 @@ async def delete_user_data(
                 "user_ref": _user_ref(user_id),
                 "consents_deleted": consents_deleted,
                 "restocks_deleted": restocks_deleted,
+                "sessions_deleted": sessions_deleted,
             }
         },
     )
@@ -105,4 +132,5 @@ async def delete_user_data(
     return PrivacyDeleteResponse(
         consents_deleted=consents_deleted,
         restocks_deleted=restocks_deleted,
+        sessions_deleted=sessions_deleted,
     )

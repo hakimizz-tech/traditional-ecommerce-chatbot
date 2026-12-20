@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from chatbot.adapters.inbound.http.schemas.common import ErrorResponse
 from chatbot.domain.errors import (
@@ -15,6 +17,21 @@ from chatbot.observability.logging import get_logger
 from chatbot.observability.tracing import get_correlation_id
 
 _logger = get_logger("chatbot.http.errors")
+
+_STATUS_ERROR_CODES: dict[int, str] = {
+    status.HTTP_400_BAD_REQUEST: "bad_request",
+    status.HTTP_401_UNAUTHORIZED: "unauthorized",
+    status.HTTP_403_FORBIDDEN: "not_authorised",
+    status.HTTP_404_NOT_FOUND: "not_found",
+    status.HTTP_405_METHOD_NOT_ALLOWED: "method_not_allowed",
+    status.HTTP_413_REQUEST_ENTITY_TOO_LARGE: "payload_too_large",
+    status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: "unsupported_media_type",
+    status.HTTP_422_UNPROCESSABLE_ENTITY: "validation_error",
+    status.HTTP_423_LOCKED: "otp_locked",
+    status.HTTP_429_TOO_MANY_REQUESTS: "rate_limited",
+    status.HTTP_500_INTERNAL_SERVER_ERROR: "internal_error",
+    status.HTTP_503_SERVICE_UNAVAILABLE: "service_unavailable",
+}
 
 
 def _request_id(request: Request) -> str:
@@ -31,12 +48,66 @@ def _error_response(
     message: str,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    req_id = _request_id(request)
+    merged_headers = dict(headers) if headers else {}
+    merged_headers["Cache-Control"] = "no-store"
+    if req_id:
+        merged_headers["X-Request-ID"] = req_id
+
     body = ErrorResponse(
         error=error_code,
         message=message,
-        request_id=_request_id(request),
+        request_id=req_id,
     )
-    return JSONResponse(status_code=status_code, content=body.model_dump(), headers=headers)
+    return JSONResponse(status_code=status_code, content=body.model_dump(), headers=merged_headers)
+
+
+async def _handle_validation_error(request: Request, exc: Exception) -> JSONResponse:
+    fields: list[dict[str, str]] = []
+    if isinstance(exc, RequestValidationError):
+        for err in exc.errors():
+            loc = ".".join(str(part) for part in err.get("loc", ()))
+            fields.append({"loc": loc, "type": str(err.get("type", ""))})
+    _logger.info(
+        "http.validation_error",
+        extra={"fields": {"path": request.url.path, "errors": fields}},
+    )
+    return _error_response(
+        request=request,
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        error_code="validation_error",
+        message="Request validation failed.",
+    )
+
+
+async def _handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, StarletteHTTPException):
+        return await _handle_unexpected_error(request, exc)
+
+    status_code = exc.status_code
+    error_code = _STATUS_ERROR_CODES.get(
+        status_code,
+        "internal_error" if status_code >= 500 else "http_error",
+    )
+    headers = dict(exc.headers) if exc.headers else None
+    if status_code >= 500 and status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
+        _logger.error(
+            "http.server_error",
+            extra={"fields": {"status_code": status_code, "path": request.url.path}},
+        )
+        message = "An unexpected error occurred."
+    elif isinstance(exc.detail, str) and exc.detail.strip():
+        message = exc.detail
+    else:
+        message = "Request could not be processed."
+
+    return _error_response(
+        request=request,
+        status_code=status_code,
+        error_code=error_code,
+        message=message,
+        headers=headers,
+    )
 
 
 async def _handle_rate_limited(request: Request, exc: Exception) -> JSONResponse:
@@ -119,6 +190,8 @@ async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResp
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(RateLimited, _handle_rate_limited)
     app.add_exception_handler(OtpLocked, _handle_otp_locked)
     app.add_exception_handler(NotAuthorised, _handle_not_authorised)

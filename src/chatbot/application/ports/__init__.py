@@ -14,7 +14,7 @@ from chatbot.application.ports.notification import NotificationPort
 from chatbot.application.ports.orders import OrdersPort
 from chatbot.application.ports.rate_limiter import RateLimiter
 from chatbot.application.ports.restock_repo import RestockRepository
-from chatbot.application.ports.session_store import SessionStore
+from chatbot.application.ports.session_store import SessionStore, UserSessionIndex
 from chatbot.application.ports.sms import SmsPort
 from chatbot.application.ports.ticketing import TicketingPort
 from chatbot.application.ports.token_store import TokenStore
@@ -44,5 +44,6 @@ __all__ = [
     "TicketingPort",
     "TokenStore",
     "TranscriptRepository",
+    "UserSessionIndex",
     "WebhookEventRepository",
 ]

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import json
+import re
 from functools import lru_cache
+from typing import Annotated, Any
 
-from pydantic import Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_PROVIDER_SLUG_RE = re.compile(r"\A[a-z0-9][a-z0-9_\-]{0,63}\Z")
 
 
 class Settings(BaseSettings):
@@ -12,6 +17,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        populate_by_name=True,
     )
 
     app_env: str = Field(default="development", alias="APP_ENV")
@@ -71,6 +77,10 @@ class Settings(BaseSettings):
         default=SecretStr(""),
         alias="WEBHOOK_HMAC_SECRET_PREVIOUS",
     )
+    allowed_webhook_providers: Annotated[frozenset[str], NoDecode] = Field(
+        default_factory=frozenset,
+        alias="ALLOWED_WEBHOOK_PROVIDERS",
+    )
 
     otp_hmac_secret: SecretStr = Field(
         default=SecretStr("dev-otp-hmac-secret"),
@@ -110,6 +120,43 @@ class Settings(BaseSettings):
     integration_retry_timeout_ms: int = Field(
         default=500, ge=100, le=2000, alias="INTEGRATION_RETRY_TIMEOUT_MS"
     )
+
+    @field_validator("allowed_webhook_providers", mode="before")
+    @classmethod
+    def parse_allowed_webhook_providers(cls, value: Any) -> frozenset[str]:
+        if value is None:
+            return frozenset()
+        raw_items: list[Any]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return frozenset()
+            if stripped.startswith("["):
+                try:
+                    parsed = json.loads(stripped)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("ALLOWED_WEBHOOK_PROVIDERS JSON must be a valid list") from exc
+                if not isinstance(parsed, list):
+                    raise ValueError("ALLOWED_WEBHOOK_PROVIDERS JSON must be a list of strings")
+                raw_items = parsed
+            else:
+                raw_items = stripped.split(",")
+        elif isinstance(value, (set, frozenset, list, tuple)):
+            raw_items = list(value)
+        else:
+            raise ValueError("ALLOWED_WEBHOOK_PROVIDERS must be a comma-separated string or collection")
+
+        normalized: set[str] = set()
+        for item in raw_items:
+            if not isinstance(item, str):
+                raise ValueError("Each webhook provider slug must be a string")
+            slug = item.strip().lower()
+            if not slug:
+                continue
+            if not _PROVIDER_SLUG_RE.fullmatch(slug):
+                raise ValueError(f"Invalid webhook provider slug: '{slug}'")
+            normalized.add(slug)
+        return frozenset(normalized)
 
     @property
     def is_production(self) -> bool:

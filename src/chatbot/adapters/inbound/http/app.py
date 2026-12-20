@@ -14,6 +14,7 @@ def create_app() -> FastAPI:
         title="Ecommerce Navigation Chatbot",
         version=settings.active_flow_version,
     )
+    app.state.settings = settings
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(health.router)
