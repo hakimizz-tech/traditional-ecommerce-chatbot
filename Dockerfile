@@ -1,9 +1,9 @@
-ARG PYTHON_VERSION=3.12-slim
+ARG PYTHON_IMAGE=python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 ARG UV_VERSION=0.13.13
 
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv_bin
 
-FROM python:${PYTHON_VERSION} AS build
+FROM ${PYTHON_IMAGE} AS build
 COPY --from=uv_bin /uv /usr/local/bin/uv
 WORKDIR /app
 
@@ -25,7 +25,7 @@ COPY alembic.ini ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-editable
 
-FROM python:${PYTHON_VERSION} AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /app/.venv /app/.venv

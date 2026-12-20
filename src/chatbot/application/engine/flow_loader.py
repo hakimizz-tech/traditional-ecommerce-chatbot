@@ -14,6 +14,15 @@ MAX_BUTTONS_PER_NODE = 6
 
 
 class FlowValidationError(ValueError):
+    """Raised for flow-specific loading and validation failures.
+
+    This includes missing flow or schema files, schema-invalid data, duplicate
+    nodes, flow-version mismatches, missing localized copy, and button
+    constraints such as excessive label length or button count. It subclasses
+    ``ValueError`` so callers can catch flow-specific failures or handle them
+    as general invalid-value errors.
+    """
+
     pass
 
 
