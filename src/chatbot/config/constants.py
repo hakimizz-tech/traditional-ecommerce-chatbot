@@ -1,1 +1,10 @@
-# True constants only: button label max length (20), max buttons per message, stock band thresholds (0, 1-5, >5), catalog page cap, strike limit (3).
+DEFAULT_LOCALE = "en-KE"
+SUPPORTED_LOCALES = frozenset({"en-KE", "sw-KE"})
+
+MAX_BUTTON_LABEL_LEN = 20
+MAX_BUTTONS_PER_NODE = 6
+MAX_STRIKES = 3
+
+MAX_WEBHOOK_BODY_BYTES = 20_480
+WEBHOOK_MAX_SKEW_SECONDS = 300
+POLICY_VERSION = "2026-12"
