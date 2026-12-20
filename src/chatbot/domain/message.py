@@ -1,1 +1,18 @@
-# Channel-agnostic message model: SemanticMessage (summary <=140 chars, choices, locale) and Choice (label <=20 chars, priority, opaque action token or Tier 1 nav payload).
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    label: str
+    action: str
+    priority: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticMessage:
+    summary: str
+    choices: tuple[Choice, ...] = ()
+    locale: str = "en-KE"
+    freshness_note: str | None = None
