@@ -1,2 +1,3 @@
-# Package marker.
-# SMS gateway adapter.
+from chatbot.adapters.outbound.sms.gateway import HttpSmsGateway
+
+__all__ = ["HttpSmsGateway"]

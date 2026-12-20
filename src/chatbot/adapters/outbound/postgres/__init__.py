@@ -1,4 +1,9 @@
 from chatbot.adapters.outbound.postgres.consent_repo import PostgresConsentRepository
+from chatbot.adapters.outbound.postgres.engine import (
+    create_engine,
+    create_session_factory,
+    session_scope,
+)
 from chatbot.adapters.outbound.postgres.handoff_repo import PostgresHandoffRepository
 from chatbot.adapters.outbound.postgres.models import (
     Base,
@@ -9,11 +14,6 @@ from chatbot.adapters.outbound.postgres.models import (
     WebhookEventRow,
 )
 from chatbot.adapters.outbound.postgres.restock_repo import PostgresRestockRepository
-from chatbot.adapters.outbound.postgres.session import (
-    create_engine,
-    create_session_factory,
-    session_scope,
-)
 from chatbot.adapters.outbound.postgres.transcript_repo import PostgresTranscriptRepository
 from chatbot.adapters.outbound.postgres.webhook_event_repo import PostgresWebhookEventRepository
 
