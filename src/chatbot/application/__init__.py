@@ -1,2 +1,15 @@
-# Package marker.
-# May import domain, resilience, security, i18n. Must NOT import adapters, entrypoints, config, observability, or external frameworks/clients.
+from chatbot.application.dto import (
+    ChatEventCommand,
+    ChatEventResult,
+    ConsentCommand,
+    HandoffCommand,
+    RestockSubscribeCommand,
+)
+
+__all__ = [
+    "ChatEventCommand",
+    "ChatEventResult",
+    "ConsentCommand",
+    "HandoffCommand",
+    "RestockSubscribeCommand",
+]
