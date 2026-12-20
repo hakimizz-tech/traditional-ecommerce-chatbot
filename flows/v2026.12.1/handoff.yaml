@@ -1,1 +1,46 @@
-# Human handoff flow: triggered by Talk to an Agent, 3 strikes, integration failure after retry, or OTP lockout; business-hours live queue vs offline form; redacted transcript.
+flow_version: "2026.12.1"
+flow_id: handoff
+entry_node: handoff.start
+
+nodes:
+  handoff.start:
+    type: action
+    action: create_handoff
+    on_success: handoff.check_hours
+    on_error: handoff.offline_form
+
+  handoff.unavailable:
+    type: action
+    action: create_handoff
+    reason: integration_unavailable
+    on_success: handoff.check_hours
+    on_error: handoff.offline_form
+
+  handoff.otp_lockout:
+    type: action
+    action: create_handoff
+    reason: otp_lockout
+    on_success: handoff.check_hours
+    on_error: handoff.offline_form
+
+  handoff.check_hours:
+    type: condition
+    condition: is_business_hours
+    on_true: handoff.in_queue
+    on_false: handoff.offline_form
+
+  handoff.in_queue:
+    type: message
+    message_key: handoff.in_queue
+    buttons:
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  handoff.offline_form:
+    type: message
+    message_key: handoff.offline_form
+    buttons:
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting

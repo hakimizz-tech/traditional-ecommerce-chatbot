@@ -1,1 +1,16 @@
-# Scripted playthrough: guest tracking with OTP verification, wrong code retry, lockout, and handoff.
+name: track_order_guest_otp
+flow_version: "2026.12.1"
+locale: en-KE
+initial_session:
+  authenticated: false
+steps:
+  - send: MENU:TRACK
+    expect_node: track.guest_lookup
+  - input: "A1B2C3 +254712345678"
+    expect_node: track.verify_otp
+  - input: "000000"
+    expect_node: track.verify_otp
+  - input: "000000"
+    expect_node: track.verify_otp
+  - input: "000000"
+    expect_node: handoff.in_queue

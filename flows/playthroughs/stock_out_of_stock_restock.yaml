@@ -1,1 +1,16 @@
-# Scripted playthrough: out-of-stock variant, restock opt-in with consent, similar items.
+name: stock_out_of_stock_restock
+flow_version: "2026.12.1"
+locale: en-KE
+initial_session:
+  authenticated: true
+  context:
+    product_sku: SKU123
+steps:
+  - send: MENU:STOCK
+    expect_node: stock.select_variant
+  - send: STOCK:CHECK:SKU123:42:BLACK
+    expect_node: stock.result.out_of_stock
+  - send: STOCK:NOTIFY
+    expect_node: stock.restock_consent
+  - send: CONSENT:GRANT:RESTOCK
+    expect_node: main_menu.anything_else

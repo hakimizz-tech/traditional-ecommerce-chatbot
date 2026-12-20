@@ -1,1 +1,131 @@
-# Stock check flow: reuse product context or discover (recently viewed, SKU/name autocomplete, browse), variant chips, combined inventory call, stock band result, restock opt-in with consent, freshness note.
+flow_version: "2026.12.1"
+flow_id: stock_check
+entry_node: stock.start
+
+nodes:
+  stock.start:
+    type: action
+    action: ensure_product_context
+    on_success: stock.select_variant
+    on_missing: stock.product_discovery
+    on_error: handoff.unavailable
+
+  stock.product_discovery:
+    type: message
+    message_key: stock.how_to_find
+    always_show_agent: true
+    buttons:
+      - label_key: btn.browse_products
+        payload: MENU:BROWSE
+        next: category.root
+      - label_key: btn.enter_sku
+        payload: STOCK:SKU_INPUT
+        next: stock.sku_input
+      - label_key: btn.recently_viewed
+        payload: STOCK:RECENT
+        next: stock.select_variant
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  stock.sku_input:
+    type: input
+    message_key: stock.enter_sku_prompt
+    input_key: sku_or_name
+    validation: non_empty_query
+    on_success: stock.select_variant
+    on_missing: stock.product_discovery
+    on_error: stock.product_discovery
+
+  stock.select_variant:
+    type: message
+    message_key: stock.choose_variant
+    always_show_agent: true
+    buttons:
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: stock.product_discovery
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  stock.check_inventory:
+    type: action
+    action: check_stock
+    branches:
+      in_stock: stock.result.in_stock
+      low_stock: stock.result.low_stock
+      out_of_stock: stock.result.out_of_stock
+    on_error: handoff.unavailable
+
+  stock.result.in_stock:
+    type: message
+    message_key: stock.in_stock
+    freshness_note_key: stock.freshness_note
+    buttons:
+      - label_key: btn.add_to_cart
+        payload: CART:ADD
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.store_pickup
+        payload: STOCK:PICKUP
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  stock.result.low_stock:
+    type: message
+    message_key: stock.low_stock
+    freshness_note_key: stock.freshness_note
+    buttons:
+      - label_key: btn.add_to_cart
+        payload: CART:ADD
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.store_pickup
+        payload: STOCK:PICKUP
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  stock.result.out_of_stock:
+    type: message
+    message_key: stock.out_of_stock
+    freshness_note_key: stock.freshness_note
+    buttons:
+      - label_key: btn.notify_me
+        payload: STOCK:NOTIFY
+        next: stock.restock_consent
+        token_required: true
+      - label_key: btn.similar_items
+        payload: STOCK:SIMILAR
+        next: category.results
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  stock.restock_consent:
+    type: message
+    message_key: stock.consent_prompt
+    buttons:
+      - label_key: btn.agree_notify
+        payload: CONSENT:GRANT:RESTOCK
+        next: stock.restock_saved
+        token_required: true
+      - label_key: btn.cancel
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  stock.restock_saved:
+    type: action
+    action: save_restock_subscription
+    on_success: main_menu.anything_else
+    on_error: handoff.unavailable

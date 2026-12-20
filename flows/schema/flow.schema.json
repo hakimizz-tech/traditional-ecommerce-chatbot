@@ -1,3 +1,128 @@
 {
-  "_comment": "JSON Schema for flow YAML files: flow_version, nodes, type (message, action, input, condition, handoff), buttons (label max 20 chars), next, on_success, on_error, on_missing."
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ecommerce-chatbot.local/schemas/flow.schema.json",
+  "title": "Chatbot Flow Definition",
+  "type": "object",
+  "required": ["flow_version", "flow_id", "entry_node", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "flow_version": {
+      "type": "string",
+      "pattern": "^[0-9]{4}\\.[0-9]{2}\\.[0-9]+$"
+    },
+    "flow_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entry_node": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nodes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  },
+  "$defs": {
+    "button": {
+      "type": "object",
+      "required": ["label_key", "payload", "next"],
+      "additionalProperties": false,
+      "properties": {
+        "label_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]+:[A-Z0-9_]+(:[A-Za-z0-9_.-]+)*$"
+        },
+        "next": {
+          "type": "string",
+          "minLength": 1
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "token_required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["message", "action", "input", "condition", "handoff"]
+        },
+        "message_key": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "input_key": {
+          "type": "string"
+        },
+        "validation": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "buttons": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/button"
+          }
+        },
+        "next": {
+          "type": "string"
+        },
+        "on_success": {
+          "type": "string"
+        },
+        "on_error": {
+          "type": "string"
+        },
+        "on_missing": {
+          "type": "string"
+        },
+        "on_true": {
+          "type": "string"
+        },
+        "on_false": {
+          "type": "string"
+        },
+        "branches": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "freshness_note_key": {
+          "type": "string"
+        },
+        "always_show_agent": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
 }

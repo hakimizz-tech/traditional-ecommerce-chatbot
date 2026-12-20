@@ -1,1 +1,15 @@
-# Scripted playthrough: filters yield zero results, relaxation chip applied, results appear.
+name: filter_zero_results
+flow_version: "2026.12.1"
+locale: en-KE
+initial_session:
+  authenticated: false
+  context:
+    category: shoes
+    filters:
+      brand: Nike
+      price: "100-200"
+steps:
+  - send: CAT:VIEW_ALL
+    expect_node: category.zero_results
+  - send: FILTER:CLEAR:price
+    expect_node: category.show_results

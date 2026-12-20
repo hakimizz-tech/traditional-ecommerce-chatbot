@@ -1,2 +1,73 @@
-# Main menu flow: greeting, bot disclosure, privacy link, Browse Products, Check Stock, Track My Order, Returns and Help, Talk to an Agent (always visible).
-# Reference copy keys from flows/v2026.12.1/i18n/ only; labels 20 chars or fewer in EN and SW.
+flow_version: "2026.12.1"
+flow_id: main_menu
+entry_node: main_menu.greeting
+
+nodes:
+  main_menu.greeting:
+    type: message
+    message_key: menu.greeting
+    always_show_agent: true
+    buttons:
+      - label_key: btn.browse_products
+        payload: MENU:BROWSE
+        next: category.root
+        priority: 1
+      - label_key: btn.check_stock
+        payload: MENU:STOCK
+        next: stock.start
+        priority: 2
+      - label_key: btn.track_order
+        payload: MENU:TRACK
+        next: track.start
+        priority: 3
+      - label_key: btn.returns_help
+        payload: MENU:FAQ
+        next: faq.menu
+        priority: 4
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+        priority: 5
+
+  main_menu.anything_else:
+    type: message
+    message_key: menu.anything_else
+    always_show_agent: true
+    buttons:
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+        priority: 1
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+        priority: 2
+      - label_key: btn.end_chat
+        payload: MENU:CLOSE
+        next: main_menu.csat
+        priority: 3
+
+  main_menu.csat:
+    type: message
+    message_key: menu.csat_prompt
+    buttons:
+      - label_key: btn.csat_5
+        payload: CSAT:RATE:5
+        next: main_menu.closed
+      - label_key: btn.csat_4
+        payload: CSAT:RATE:4
+        next: main_menu.closed
+      - label_key: btn.csat_3
+        payload: CSAT:RATE:3
+        next: main_menu.closed
+      - label_key: btn.csat_1
+        payload: CSAT:RATE:1
+        next: main_menu.closed
+
+  main_menu.closed:
+    type: message
+    message_key: menu.closed
+    buttons:
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting

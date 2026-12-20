@@ -1,1 +1,46 @@
-# FAQ and returns policy flow (button-driven). Return self-service is Phase 2.
+flow_version: "2026.12.1"
+flow_id: faq_returns
+entry_node: faq.menu
+
+nodes:
+  faq.menu:
+    type: message
+    message_key: faq.choose_topic
+    always_show_agent: true
+    buttons:
+      - label_key: btn.return_policy
+        payload: FAQ:RETURNS
+        next: faq.returns
+      - label_key: btn.delivery_times
+        payload: FAQ:DELIVERY
+        next: faq.delivery
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  faq.returns:
+    type: message
+    message_key: faq.returns_answer
+    always_show_agent: true
+    buttons:
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: faq.menu
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  faq.delivery:
+    type: message
+    message_key: faq.delivery_answer
+    always_show_agent: true
+    buttons:
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: faq.menu
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start

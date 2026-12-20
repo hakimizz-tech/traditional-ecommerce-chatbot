@@ -1,1 +1,117 @@
-# Category browse and filter flow: top-level categories, subcategories with View all escape, instant facet chips, applied-filters strip, zero-results relaxation chips.
+flow_version: "2026.12.1"
+flow_id: category_filter
+entry_node: category.root
+
+nodes:
+  category.root:
+    type: action
+    action: load_top_categories
+    on_success: category.select_top
+    on_error: handoff.unavailable
+
+  category.select_top:
+    type: message
+    message_key: category.choose_top
+    always_show_agent: true
+    buttons:
+      - label_key: btn.view_all
+        payload: CAT:VIEW_ALL
+        next: category.results
+      - label_key: btn.recently_viewed
+        payload: CAT:RECENT
+        next: category.results
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: main_menu.greeting
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  category.subcategories:
+    type: message
+    message_key: category.choose_sub
+    always_show_agent: true
+    buttons:
+      - label_key: btn.view_all
+        payload: CAT:VIEW_ALL
+        next: category.results
+      - label_key: btn.filters
+        payload: FILTER:OPEN
+        next: category.filter_menu
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: category.root
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  category.filter_menu:
+    type: message
+    message_key: category.filter_prompt
+    always_show_agent: true
+    buttons:
+      - label_key: btn.filter_price
+        payload: FILTER:SELECT:price
+        next: category.results
+      - label_key: btn.filter_brand
+        payload: FILTER:SELECT:brand
+        next: category.results
+      - label_key: btn.filter_size
+        payload: FILTER:SELECT:size
+        next: category.results
+      - label_key: btn.sort_by
+        payload: FILTER:SORT
+        next: category.results
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: category.subcategories
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  category.results:
+    type: action
+    action: search_catalog
+    on_success: category.show_results
+    on_missing: category.zero_results
+    on_error: handoff.unavailable
+
+  category.show_results:
+    type: message
+    message_key: category.results_ready
+    always_show_agent: true
+    buttons:
+      - label_key: btn.check_stock
+        payload: MENU:STOCK
+        next: stock.start
+        token_required: true
+      - label_key: btn.filters
+        payload: FILTER:OPEN
+        next: category.filter_menu
+      - label_key: btn.next_page
+        payload: CAT:NEXT_PAGE
+        next: category.results
+      - label_key: btn.back
+        payload: NAV:BACK
+        next: category.root
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  category.zero_results:
+    type: message
+    message_key: category.no_results
+    always_show_agent: true
+    buttons:
+      - label_key: btn.clear_price
+        payload: FILTER:CLEAR:price
+        next: category.results
+      - label_key: btn.clear_brand
+        payload: FILTER:CLEAR:brand
+        next: category.results
+      - label_key: btn.clear_all
+        payload: FILTER:CLEAR:all
+        next: category.results
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start

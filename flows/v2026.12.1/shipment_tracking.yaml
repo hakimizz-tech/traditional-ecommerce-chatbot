@@ -1,1 +1,167 @@
-# Shipment tracking flow: logged-in top 3 active orders; guest Order ID + phone card with OTP scoped to that single order; normalised statuses with unknown-code fallback; courier link, address change, report problem.
+flow_version: "2026.12.1"
+flow_id: shipment_tracking
+entry_node: track.start
+
+nodes:
+  track.start:
+    type: condition
+    condition: is_authenticated
+    on_true: track.list_orders
+    on_false: track.guest_lookup
+
+  track.guest_lookup:
+    type: input
+    message_key: track.guest_prompt
+    input_key: order_and_phone
+    validation: order_id_and_phone
+    on_success: track.send_otp
+    on_error: track.guest_lookup
+
+  track.send_otp:
+    type: action
+    action: send_otp
+    on_success: track.verify_otp
+    on_error: handoff.otp_lockout
+
+  track.verify_otp:
+    type: input
+    message_key: track.otp_prompt
+    input_key: otp_code
+    validation: otp_6_digits
+    max_attempts: 3
+    on_success: track.fetch_shipment
+    on_error: handoff.otp_lockout
+
+  track.list_orders:
+    type: action
+    action: list_recent_orders
+    on_success: track.select_order
+    on_missing: track.no_orders
+    on_error: handoff.unavailable
+
+  track.no_orders:
+    type: message
+    message_key: track.no_orders
+    buttons:
+      - label_key: btn.browse_products
+        payload: MENU:BROWSE
+        next: category.root
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  track.select_order:
+    type: message
+    message_key: track.choose_order
+    always_show_agent: true
+    buttons:
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+      - label_key: btn.talk_agent
+        payload: AGENT:HANDOFF
+        next: handoff.start
+
+  track.fetch_shipment:
+    type: action
+    action: fetch_shipment
+    branches:
+      processing: track.status.processing
+      shipped: track.status.shipped
+      out_for_delivery: track.status.out_for_delivery
+      delivered: track.status.delivered
+      exception: track.status.exception
+      unknown: track.status.unknown
+    on_error: handoff.unavailable
+
+  track.status.processing:
+    type: message
+    message_key: track.status_processing
+    buttons:
+      - label_key: btn.change_address
+        payload: TRACK:ADDRESS
+        next: handoff.start
+        token_required: true
+      - label_key: btn.report_problem
+        payload: TRACK:REPORT
+        next: handoff.start
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  track.status.shipped:
+    type: message
+    message_key: track.status_shipped
+    buttons:
+      - label_key: btn.courier_link
+        payload: TRACK:COURIER_LINK
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.report_problem
+        payload: TRACK:REPORT
+        next: handoff.start
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  track.status.out_for_delivery:
+    type: message
+    message_key: track.status_out_for_delivery
+    buttons:
+      - label_key: btn.courier_link
+        payload: TRACK:COURIER_LINK
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.report_problem
+        payload: TRACK:REPORT
+        next: handoff.start
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  track.status.delivered:
+    type: message
+    message_key: track.status_delivered
+    buttons:
+      - label_key: btn.report_problem
+        payload: TRACK:REPORT
+        next: handoff.start
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  track.status.exception:
+    type: message
+    message_key: track.status_exception
+    buttons:
+      - label_key: btn.courier_link
+        payload: TRACK:COURIER_LINK
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.report_problem
+        payload: TRACK:REPORT
+        next: handoff.start
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting
+
+  track.status.unknown:
+    type: message
+    message_key: track.status_unknown
+    buttons:
+      - label_key: btn.courier_link
+        payload: TRACK:COURIER_LINK
+        next: main_menu.anything_else
+        token_required: true
+      - label_key: btn.report_problem
+        payload: TRACK:REPORT
+        next: handoff.start
+        token_required: true
+      - label_key: btn.main_menu
+        payload: MENU:HOME
+        next: main_menu.greeting

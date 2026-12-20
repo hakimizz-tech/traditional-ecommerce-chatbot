@@ -1,1 +1,12 @@
-# Scripted playthrough: logged-in user tracks an order in 2 taps. Assert visited nodes and messages.
+name: track_order_logged_in
+flow_version: "2026.12.1"
+locale: en-KE
+initial_session:
+  authenticated: true
+  user_id: u_1042
+steps:
+  - send: MENU:TRACK
+    expect_node: track.select_order
+  - send: TRACK:ORDER:A1B2C3
+    expect_node: track.status.shipped
+    expect_message_key: track.status_shipped
