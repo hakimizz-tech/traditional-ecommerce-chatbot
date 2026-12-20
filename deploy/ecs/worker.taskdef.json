@@ -39,8 +39,7 @@
         { "name": "INTEGRATION_RETRY_TIMEOUT_MS", "value": "500" },
         { "name": "CIRCUIT_BREAKER_FAILURE_THRESHOLD", "value": "5" },
         { "name": "CIRCUIT_BREAKER_RESET_SECONDS", "value": "30" },
-        { "name": "TRACKING_CACHE_TTL_SECONDS", "value": "180" },
-        { "name": "OTP_HMAC_SECRET_DISABLED", "value": "false" }
+        { "name": "TRACKING_CACHE_TTL_SECONDS", "value": "180" }
       ],
       "secrets": [
         { "name": "DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:chatbot-${ENV}/database-url" },

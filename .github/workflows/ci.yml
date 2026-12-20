@@ -1,9 +1,109 @@
-# Continuous integration. Run on every pull request and push to main.
-# Jobs, in order:
-# 1. Install with `uv sync --locked` (fail if uv.lock is stale).
-# 2. ruff check and format check; mypy.
-# 3. import-linter (lint-imports).
-# 4. chatbot flows validate (schema, lint, reachability, playthroughs, 20-char EN/SW cap, previous version retained).
-# 5. Unit tests with coverage threshold on domain, application, and security.
-# 6. Integration, contract, api, and security tests using Testcontainers or service containers (real Valkey and Postgres).
-# 7. Generate OpenAPI and fail if docs/api/openapi.json drifted.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_LOCKED: "1"
+  UV_PYTHON: "3.12"
+
+jobs:
+  quality:
+    name: Lint, Typecheck, Arch, Flows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Ruff lint
+        run: uv run --locked ruff check .
+
+      - name: Ruff format check
+        run: uv run --locked ruff format --check .
+
+      - name: Mypy strict check
+        run: uv run --locked mypy src
+
+      - name: Import-linter architecture contracts
+        run: uv run --locked lint-imports
+
+      - name: Validate conversation flows
+        run: uv run --locked chatbot flows validate
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run unit tests
+        run: uv run --locked pytest -m unit
+
+  integration-and-api:
+    name: Integration, Contract, API, Security, Flows
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run integration, contract, API, security, and flow tests
+        run: uv run --locked pytest -m "integration or contract or api or security or flows or resilience"
+
+      - name: Check OpenAPI drift
+        run: |
+          uv run --locked python -c "
+          import json
+          from pathlib import Path
+          from chatbot.adapters.inbound.http.app import create_app
+          schema = create_app().openapi()
+          out = Path('docs/api/openapi.json')
+          expected = json.dumps(schema, indent=2, sort_keys=True) + '\n'
+          if not out.exists() or out.read_text() != expected:
+              raise SystemExit('docs/api/openapi.json is out of sync with the FastAPI app')
+          "
