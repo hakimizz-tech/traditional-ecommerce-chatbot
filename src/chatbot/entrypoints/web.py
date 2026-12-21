@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -29,14 +29,13 @@ def create_app(container: Container | None = None) -> FastAPI:
     resolved = container or build_container()
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         _bind_state(app, resolved)
         try:
             yield
         finally:
-            aclose = getattr(resolved, "aclose", None)
-            if owns_container and callable(aclose):
-                await aclose()
+            if owns_container:
+                await resolved.aclose()
 
     application = create_http_app(
         settings=resolved.settings,
